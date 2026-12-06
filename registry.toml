@@ -1,0 +1,323 @@
+# The index. Every skill this hub owns is listed here, and nothing is linked
+# into a runtime unless it appears below. `bin/clank new` adds entries for you.
+# `bin/clank doctor` fails when this file and the folders on disk disagree.
+
+[meta]
+version = 1
+default_profile = "full"
+
+# Categories are the unit profiles select on, so keep them coarse.
+[categories]
+core       = "Router"
+principles = "Principles (cited by playbooks, hidden until cited)"
+craft      = "Design, testing, review, and verification"
+understand = "Understanding, recall, and prompting"
+writing    = "Writing and output shape"
+git        = "Git, worktrees, and delivery"
+lang       = "Language guidance"
+
+# A profile is what one machine links. "*" means every category.
+[profiles]
+full = ["*"]
+lean = ["core", "principles", "git", "writing"]
+
+# ---------------------------------------------------------------------------
+# Every entry declares a `layer`, which decides how it may be invoked:
+#
+#   mode       the router. Explicitly invoked (/clank), never auto-matched.
+#   principle  one rule. Cited by playbooks by name. Linked on every runtime so
+#              a citation resolves wherever it is read.
+#   workflow   everything else. May be auto-matched from its description.
+#
+# mode and principle ship disable-model-invocation: true. bin/clank doctor
+# fails when a layer and its frontmatter disagree. agy ignores that flag, so
+# there every description costs context; keep descriptions short.
+# ---------------------------------------------------------------------------
+
+[skills.adhd]
+layer = "workflow"
+category = "writing"
+
+[skills.architect]
+layer = "workflow"
+category = "craft"
+
+[skills.arena]
+layer = "workflow"
+category = "craft"
+
+[skills.automate-me]
+layer = "workflow"
+category = "understand"
+
+[skills.benchmark-checklist]
+layer = "workflow"
+category = "craft"
+
+[skills.blast-radius]
+layer = "workflow"
+category = "craft"
+
+[skills.branch-cleanup]
+layer = "workflow"
+category = "git"
+
+[skills.bro]
+layer = "workflow"
+category = "understand"
+
+[skills.clank]
+layer = "mode"
+category = "core"
+
+[skills.commit]
+layer = "workflow"
+category = "git"
+
+[skills.correct]
+layer = "workflow"
+category = "craft"
+
+[skills.create-formal-verification-skill]
+layer = "workflow"
+category = "craft"
+
+[skills.create-verification-skill]
+layer = "workflow"
+category = "craft"
+
+[skills.figure-it-out]
+layer = "workflow"
+category = "craft"
+
+[skills.git]
+layer = "workflow"
+category = "git"
+
+[skills.how]
+layer = "workflow"
+category = "understand"
+
+[skills.in-your-own-words]
+layer = "workflow"
+category = "understand"
+
+[skills.interrogate]
+layer = "workflow"
+category = "craft"
+
+[skills.ketchup]
+layer = "workflow"
+category = "understand"
+
+[skills.maintain-formal-verification-skill]
+layer = "workflow"
+category = "craft"
+
+[skills.maintain-verification-skill]
+layer = "workflow"
+category = "craft"
+
+[skills.no-comments]
+layer = "workflow"
+category = "craft"
+
+[skills.no-prose]
+layer = "workflow"
+category = "craft"
+
+[skills.principle-attack-the-premise]
+layer = "principle"
+category = "principles"
+
+[skills.principle-boundary-discipline]
+layer = "principle"
+category = "principles"
+
+[skills.principle-build-the-lever]
+layer = "principle"
+category = "principles"
+
+[skills.principle-code-speaks-for-itself]
+layer = "principle"
+category = "principles"
+
+[skills.principle-delegate-implementation-review-stays-here]
+layer = "principle"
+category = "principles"
+
+[skills.principle-encode-lessons-in-structure]
+layer = "principle"
+category = "principles"
+
+[skills.principle-exhaust-the-design-space]
+layer = "principle"
+category = "principles"
+
+[skills.principle-experience-first]
+layer = "principle"
+category = "principles"
+
+[skills.principle-explain-the-number]
+layer = "principle"
+category = "principles"
+
+[skills.principle-feature-branch-isolation]
+layer = "principle"
+category = "principles"
+
+[skills.principle-finish-or-report]
+layer = "principle"
+category = "principles"
+
+[skills.principle-fix-root-causes]
+layer = "principle"
+category = "principles"
+
+[skills.principle-foundational-thinking]
+layer = "principle"
+category = "principles"
+
+[skills.principle-guard-the-context-window]
+layer = "principle"
+category = "principles"
+
+[skills.principle-laziness-protocol]
+layer = "principle"
+category = "principles"
+
+[skills.principle-make-operations-idempotent]
+layer = "principle"
+category = "principles"
+
+[skills.principle-migrate-callers-then-delete-legacy-apis]
+layer = "principle"
+category = "principles"
+
+[skills.principle-minimize-reader-load]
+layer = "principle"
+category = "principles"
+
+[skills.principle-model-the-domain]
+layer = "principle"
+category = "principles"
+
+[skills.principle-never-block-on-the-human]
+layer = "principle"
+category = "principles"
+
+[skills.principle-one-commit-lands]
+layer = "principle"
+category = "principles"
+
+[skills.principle-outcome-oriented-execution]
+layer = "principle"
+category = "principles"
+
+[skills.principle-planning-docs-live-outside-the-repo]
+layer = "principle"
+category = "principles"
+
+[skills.principle-promote-to-the-main-worktree]
+layer = "principle"
+category = "principles"
+
+[skills.principle-prove-it-works]
+layer = "principle"
+category = "principles"
+
+[skills.principle-rebase-pr-squash]
+layer = "principle"
+category = "principles"
+
+[skills.principle-redesign-from-first-principles]
+layer = "principle"
+category = "principles"
+
+[skills.principle-scope-checks-to-the-change]
+layer = "principle"
+category = "principles"
+
+[skills.principle-separate-before-serializing-shared-state]
+layer = "principle"
+category = "principles"
+
+[skills.principle-sequence-verifiable-units]
+layer = "principle"
+category = "principles"
+
+[skills.principle-subtract-before-you-add]
+layer = "principle"
+category = "principles"
+
+[skills.principle-test-behavior-not-implementation]
+layer = "principle"
+category = "principles"
+
+[skills.principle-todo-discipline]
+layer = "principle"
+category = "principles"
+
+[skills.principle-type-system-discipline]
+layer = "principle"
+category = "principles"
+
+[skills.recall]
+layer = "workflow"
+category = "understand"
+
+[skills.reflect]
+layer = "workflow"
+category = "understand"
+
+[skills.reframe]
+layer = "workflow"
+category = "understand"
+
+[skills.review]
+layer = "workflow"
+category = "craft"
+
+[skills.sharpen]
+layer = "workflow"
+category = "understand"
+
+[skills.show-me-your-work]
+layer = "workflow"
+category = "craft"
+
+[skills.swarm]
+layer = "workflow"
+category = "craft"
+
+[skills.tdd]
+layer = "workflow"
+category = "craft"
+
+[skills.teach]
+layer = "workflow"
+category = "understand"
+
+[skills.technical-writing]
+layer = "workflow"
+category = "writing"
+
+[skills.typescript-best-practices]
+layer = "workflow"
+category = "lang"
+
+[skills.unslop]
+layer = "workflow"
+category = "writing"
+
+[skills.why]
+layer = "workflow"
+category = "understand"
+
+[skills.worktree-feat]
+layer = "workflow"
+category = "git"
+
+[skills.worktree-promote]
+layer = "workflow"
+category = "git"

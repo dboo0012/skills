@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""clank: link, check, scaffold, and index the skills hub.
+
+  clank link [--profile NAME] [--dry-run]   symlink skills into every runtime
+  clank doctor                              check the hub; exit 1 on failure
+  clank new NAME --layer L --category C     scaffold a skill and register it
+  clank index                               rewrite the README skill table
+  clank list                                print registered skills
+"""
+import argparse
+import os
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+HUB = Path(__file__).resolve().parent.parent
+SKILLS = HUB / "skills"
+REGISTRY = HUB / "registry.toml"
+README = HUB / "README.md"
+GLOBAL_INSTRUCTIONS = HUB / "global" / "AGENTS.md"
+HOME = Path.home()
+
+RUNTIME_SKILL_DIRS = {
+    "claude": HOME / ".claude" / "skills",
+    "agy": HOME / ".agents" / "skills",
+}
+GLOBAL_INSTRUCTION_LINKS = [
+    HOME / ".claude" / "CLAUDE.md",
+    HOME / ".gemini" / "AGENTS.md",
+]
+LAYERS = {"mode", "principle", "workflow"}
+GATED_LAYERS = {"mode", "principle"}
+DESCRIPTION_LIMIT = 1024
+
+BANNED = [
+    (r"\b[Kk]iyotaka\b|\b[Oo]pen[Mm]arket\b|\bOM Chat\b|\bom-chat\b|\bOpenFloor\b|\borange-shared\b|@orangecharts", "work project name"),
+    (r"\bglab\b|\b[Gg]it[Ll]ab\b|\bMR\b|merge request", "GitLab (GitHub only here)"),
+    (r"\bdaryl/", "old branch prefix (use dboon/)"),
+    (r"\bCodex\b|\$[a-z][a-z-]+ \(Codex\)", "Codex runtime (Claude Code and agy only)"),
+    (r"pstack-models\.mdc|\.cursor/|cursor-team-kit|\bAskQuestion\b|\bgeneralPurpose\b|`Task`", "Cursor-only name"),
+    (r"\bclaude-(opus|sonnet|haiku|fable)-\d|\bgemini-\d|\bmodel: *(opus|sonnet|haiku|fable|flash|pro)\b", "hard-coded model (skills run on the session's model)"),
+    (r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}", "token-shaped secret"),
+]
+RUNTIME_SPECIFIC = re.compile(r"\b(AskUserQuestion|TodoWrite|ExitWorktree|subagent_type|ScheduleWakeup|invoke_subagent|ask_question|update_steps)\b")
+RUNTIME_SPECIFIC_ALLOWED = {"clank/references/runtimes.md", "worktree-promote/SKILL.md"}
+
+
+def load_registry():
+    with REGISTRY.open("rb") as f:
+        return tomllib.load(f)
+
+
+def frontmatter(path):
+    text = path.read_text()
+    if not text.startswith("---\n"):
+        return None, text
+    end = text.find("\n---", 4)
+    if end < 0:
+        return None, text
+    block, body = text[4:end], text[end + 4:]
+    data, key = {}, None
+    for line in block.splitlines():
+        m = re.match(r"^([A-Za-z][\w-]*):\s?(.*)$", line)
+        if m:
+            key, value = m.group(1), m.group(2).strip()
+            data[key] = value
+        elif key and line.startswith((" ", "\t")):
+            data[key] = (data[key] + " " + line.strip()).strip()
+    for k, v in data.items():
+        if v in (">-", ">", "|", "|-"):
+            data[k] = ""
+        elif len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            data[k] = v[1:-1]
+    return data, body
+
+
+def skill_folders():
+    return sorted(p.parent.name for p in SKILLS.glob("*/SKILL.md"))
+
+
+def selected(reg, profile):
+    cats = reg["profiles"][profile]
+    return sorted(n for n, e in reg["skills"].items() if "*" in cats or e["category"] in cats)
+
+
+# ---------------------------------------------------------------- link
+
+def link_one(link, target, dry):
+    if link.is_symlink():
+        if Path(os.readlink(link)) == target:
+            return "ok"
+        if not dry:
+            link.unlink()
+            link.symlink_to(target)
+        return "relinked"
+    if link.exists():
+        return "skip (real file or folder, left alone)"
+    if not dry:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+    return "linked"
+
+
+def cmd_link(args):
+    reg = load_registry()
+    profile = args.profile or reg["meta"]["default_profile"]
+    names = selected(reg, profile)
+    agents_dir = RUNTIME_SKILL_DIRS["agy"]
+    if agents_dir.is_symlink():
+        print(f"{agents_dir}: replacing whole-folder link with per-skill links")
+        if not args.dry_run:
+            agents_dir.unlink()
+    for runtime, base in RUNTIME_SKILL_DIRS.items():
+        if not args.dry_run:
+            base.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            state = link_one(base / name, SKILLS / name, args.dry_run)
+            if state != "ok":
+                print(f"{runtime}: {name}: {state}")
+        if base.exists():
+            for entry in sorted(base.iterdir()):
+                if not entry.is_symlink():
+                    continue
+                target = Path(os.readlink(entry))
+                ours = str(target).startswith(str(SKILLS) + os.sep)
+                if ours and (entry.name not in names or not target.exists()):
+                    print(f"{runtime}: {entry.name}: pruned")
+                    if not args.dry_run:
+                        entry.unlink()
+    for link in GLOBAL_INSTRUCTION_LINKS:
+        state = link_one(link, GLOBAL_INSTRUCTIONS, args.dry_run)
+        if state != "ok":
+            print(f"global: {link}: {state}")
+    print(f"profile {profile}: {len(names)} skills linked for {', '.join(RUNTIME_SKILL_DIRS)}")
+    return 0
+
+
+# ---------------------------------------------------------------- doctor
+
+class Report:
+    def __init__(self):
+        self.failures, self.warnings = [], []
+
+    def fail(self, where, msg):
+        self.failures.append(f"FAIL {where}: {msg}")
+
+    def warn(self, where, msg):
+        self.warnings.append(f"warn {where}: {msg}")
+
+
+def markdown_files():
+    return sorted(p for p in SKILLS.rglob("*.md") if "node_modules" not in p.parts)
+
+
+def check_registry(reg, r):
+    folders, entries = set(skill_folders()), set(reg["skills"])
+    for n in sorted(folders - entries):
+        r.fail(n, "folder has no registry.toml entry")
+    for n in sorted(entries - folders):
+        r.fail(n, "registered but skills/<name>/SKILL.md is missing")
+    cats = set(reg["categories"])
+    for n, e in reg["skills"].items():
+        if e.get("layer") not in LAYERS:
+            r.fail(n, f"layer must be one of {sorted(LAYERS)}")
+        if e.get("category") not in cats:
+            r.fail(n, f"category {e.get('category')!r} is not in [categories]")
+    for p, cs in reg["profiles"].items():
+        for c in cs:
+            if c != "*" and c not in cats:
+                r.fail(f"profile {p}", f"unknown category {c!r}")
+    if reg["meta"]["default_profile"] not in reg["profiles"]:
+        r.fail("meta", "default_profile is not a profile")
+
+
+def check_frontmatter(reg, r):
+    for n in skill_folders():
+        fm, _ = frontmatter(SKILLS / n / "SKILL.md")
+        if fm is None:
+            r.fail(n, "SKILL.md has no frontmatter, so no runtime registers it")
+            continue
+        if fm.get("name") != n:
+            r.fail(n, f"frontmatter name {fm.get('name')!r} must equal the folder name")
+        desc = fm.get("description", "")
+        if not desc:
+            r.fail(n, "description is empty")
+        elif len(desc) > DESCRIPTION_LIMIT:
+            r.warn(n, f"description is {len(desc)} chars (> {DESCRIPTION_LIMIT})")
+        layer = reg["skills"].get(n, {}).get("layer")
+        gated = fm.get("disable-model-invocation") == "true"
+        if layer in GATED_LAYERS and not gated:
+            r.fail(n, f"layer {layer} needs disable-model-invocation: true")
+
+
+def check_references(r):
+    names = set(skill_folders())
+    playbooks = {p.stem for p in (SKILLS / "clank" / "playbooks").glob("*.md")}
+    roles = {p.stem for p in (SKILLS / "clank" / "roles").glob("*.md")}
+    for md in markdown_files():
+        rel = md.relative_to(SKILLS)
+        text = md.read_text()
+        for m in re.finditer(r"\*\*(principle-[a-z0-9-]+)\*\*", text):
+            if m.group(1) not in names:
+                r.fail(rel, f"cites missing principle {m.group(1)}")
+        for m in re.finditer(r"\*\*([a-z0-9-]+)\*\* (?:principle )?skill", text):
+            ref = m.group(1)
+            ref = ref if ref in names else f"principle-{ref}"
+            if ref not in names:
+                r.fail(rel, f"routes to missing skill {m.group(1)}")
+        for m in re.finditer(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text):
+            target = m.group(1)
+            if re.match(r"^[a-z]+:", target):
+                continue
+            if not (md.parent / target).exists():
+                r.fail(rel, f"broken link {target}")
+        for m in re.finditer(r"`((?:\.\./)*(?:playbooks|roles|references|scripts)/[\w./-]+)`", text):
+            if not (md.parent / m.group(1)).exists() and not (SKILLS / "clank" / m.group(1).lstrip("./")).exists():
+                r.fail(rel, f"points at missing file {m.group(1)}")
+        for m in re.finditer(r"`(explore|executor|test-engineer|code-reviewer|verifier|comment-sicko)` (?:role|subagent)", text):
+            if m.group(1) not in roles:
+                r.fail(rel, f"names missing role {m.group(1)}")
+    router = (SKILLS / "clank" / "SKILL.md").read_text()
+    listed = router.split("## Playbooks", 1)[1].strip().splitlines()[-1].rstrip(".")
+    listed = {re.sub(r"[^a-z0-9]+", "-", t.strip().lower()).strip("-") for t in listed.split(",")}
+    for p in sorted(playbooks - listed):
+        r.fail("clank/SKILL.md", f"playbook {p} exists but the Playbooks list omits it")
+    for p in sorted(listed - playbooks):
+        r.fail("clank/SKILL.md", f"Playbooks list names {p}, which has no file")
+
+
+def check_content(r):
+    files = markdown_files() + [GLOBAL_INSTRUCTIONS, README]
+    for md in files:
+        if not md.exists():
+            continue
+        rel = str(md.relative_to(SKILLS)) if SKILLS in md.parents else md.name
+        for i, line in enumerate(md.read_text().splitlines(), 1):
+            for pattern, why in BANNED:
+                if re.search(pattern, line):
+                    r.fail(f"{rel}:{i}", why)
+            if SKILLS in md.parents and rel not in RUNTIME_SPECIFIC_ALLOWED:
+                m = RUNTIME_SPECIFIC.search(line)
+                if m:
+                    r.fail(f"{rel}:{i}", f"runtime-specific tool {m.group(1)}; name the action and map it in clank/references/runtimes.md")
+
+
+def check_readme(reg, r):
+    if README.read_text() != render_readme(reg):
+        r.fail("README.md", "skill table is stale; run bin/clank index")
+
+
+def budget(reg):
+    total = 0
+    for n in skill_folders():
+        fm, _ = frontmatter(SKILLS / n / "SKILL.md")
+        total += len((fm or {}).get("description", "")) + len(n)
+    return total
+
+
+def cmd_doctor(args):
+    reg = load_registry()
+    r = Report()
+    check_registry(reg, r)
+    check_frontmatter(reg, r)
+    check_references(r)
+    check_content(r)
+    check_readme(reg, r)
+    for line in r.warnings + r.failures:
+        print(line)
+    n = len(skill_folders())
+    print(f"{n} skills, ~{budget(reg) // 4} tokens of descriptions per session in agy (Claude hides gated skills)")
+    print("doctor: " + ("FAILED" if r.failures else "ok") + f" ({len(r.failures)} failures, {len(r.warnings)} warnings)")
+    return 1 if r.failures else 0
+
+
+# ---------------------------------------------------------------- new / index / list
+
+def cmd_new(args):
+    reg = load_registry()
+    name = args.name
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        sys.exit("name must be kebab-case")
+    if args.layer not in LAYERS:
+        sys.exit(f"layer must be one of {sorted(LAYERS)}")
+    if args.category not in reg["categories"]:
+        sys.exit(f"category must be one of {sorted(reg['categories'])}")
+    if name in reg["skills"] or (SKILLS / name).exists():
+        sys.exit(f"{name} already exists")
+    gated = "disable-model-invocation: true\n" if args.layer in GATED_LAYERS else ""
+    (SKILLS / name).mkdir()
+    (SKILLS / name / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: \"<what it does and when to use it; agents choose from this line alone>\"\n{gated}---\n\n# {name}\n"
+    )
+    with REGISTRY.open("a") as f:
+        f.write(f'\n[skills.{name}]\nlayer = "{args.layer}"\ncategory = "{args.category}"\n')
+    print(f"created skills/{name}/SKILL.md and its registry entry. Fill in the description, then bin/clank index && bin/clank link")
+    return 0
+
+
+START, END = "<!-- skills:start -->", "<!-- skills:end -->"
+
+
+def render_readme(reg):
+    text = README.read_text()
+    rows = []
+    for cat, label in reg["categories"].items():
+        members = sorted(n for n, e in reg["skills"].items() if e["category"] == cat)
+        if not members:
+            continue
+        rows.append(f"\n**{label}**\n\n| skill | use it when |\n| --- | --- |")
+        for n in members:
+            fm, _ = frontmatter(SKILLS / n / "SKILL.md") if (SKILLS / n / "SKILL.md").exists() else ({}, "")
+            desc = (fm or {}).get("description", "").replace("|", "\\|")
+            short = desc if len(desc) <= 140 else desc[:137].rstrip() + "..."
+            rows.append(f"| [`{n}`](./skills/{n}/SKILL.md) | {short} |")
+    table = "\n".join(rows).strip()
+    if START not in text or END not in text:
+        return text
+    head, rest = text.split(START, 1)
+    _, tail = rest.split(END, 1)
+    return f"{head}{START}\n{table}\n{END}{tail}"
+
+
+def cmd_index(args):
+    reg = load_registry()
+    README.write_text(render_readme(reg))
+    print("README.md skill table updated")
+    return 0
+
+
+def cmd_list(args):
+    reg = load_registry()
+    for n, e in sorted(reg["skills"].items()):
+        print(f"{n:52} {e['layer']:10} {e['category']}")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="clank", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("link"); p.add_argument("--profile"); p.add_argument("--dry-run", action="store_true"); p.set_defaults(fn=cmd_link)
+    p = sub.add_parser("doctor"); p.set_defaults(fn=cmd_doctor)
+    p = sub.add_parser("new"); p.add_argument("name"); p.add_argument("--layer", default="workflow"); p.add_argument("--category", required=True); p.set_defaults(fn=cmd_new)
+    p = sub.add_parser("index"); p.set_defaults(fn=cmd_index)
+    p = sub.add_parser("list"); p.set_defaults(fn=cmd_list)
+    args = ap.parse_args()
+    sys.exit(args.fn(args))
+
+
+if __name__ == "__main__":
+    main()

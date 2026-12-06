@@ -1,0 +1,22 @@
+# Upstream sources this hub adapted. Nothing here is fetched automatically.
+# To review upstream changes: diff the pinned commit against upstream HEAD for
+# the listed path, then port what fits by hand (pstack is written for Cursor,
+# so a git merge would conflict with every adaptation).
+
+[vendor.pstack]
+source  = "github:cursor/plugins"
+path    = "pstack"
+commit  = "a0ddd1a6e4d568ff68fd6a7c3612192808f19c8e"
+license = "MIT, Copyright (c) 2026 Lauren Tan"
+adapted = "clank (from poteto-mode), its playbooks, the principles, and most craft and understand skills"
+
+[vendor.deez-skills]
+source  = "github:daryl-tg/deez-skills"
+commit  = "1f81b57216de0557f2bd3408b7b921daa5f93b98"
+adapted = "delivery principles, review, git, commit, worktree skills, grill-me, the role briefs"
+
+[vendor.adhd]
+source  = "github:ayghri/i-have-adhd"
+path    = "skills/i-have-adhd/SKILL.md"
+version = "v0.1.0"
+license = "MIT"
