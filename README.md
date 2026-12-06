@@ -52,6 +52,7 @@ clank new my-skill --category craft     # scaffold + register
 clank doctor                            # citations, layers, links, banned words, budget
 clank index                             # refresh the table below
 clank link --profile lean               # link a smaller set on a lighter machine
+clank gc                                # preview disk cleanup; --apply runs it (a daily timer does this)
 ```
 
 `clank doctor` fails on a missing citation, a layer that disagrees with its frontmatter, a broken link, a hard-coded model, a Cursor-only or runtime-specific tool name outside `runtimes.md`, a work-project name, or a token-shaped secret. This repo is public.

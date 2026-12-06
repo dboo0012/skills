@@ -35,4 +35,4 @@ Summarize the branch to delete, how it was classified (PR number, ancestry, or u
 
 ## Report
 
-The branch deleted locally, and `<MAIN>` on `<DEF>` at `git -C <MAIN> rev-parse --short HEAD`.
+The branch deleted locally, and `<MAIN>` on `<DEF>` at `git -C <MAIN> rev-parse --short HEAD`. Then run `clank gc --apply` for any merged worktrees and caches left behind.

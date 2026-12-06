@@ -9,4 +9,11 @@ rm -f "$HOME/.local/bin/skills-sync"
 printf '#!/usr/bin/env bash\nexec "%s/bin/clank" link "$@"\n' "$hub" > "$HOME/.local/bin/skills-sync"
 chmod +x "$HOME/.local/bin/skills-sync"
 "$hub/bin/clank" link "$@"
+if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+  mkdir -p "$HOME/.config/systemd/user"
+  ln -sfn "$hub/systemd/clank-gc.service" "$HOME/.config/systemd/user/clank-gc.service"
+  ln -sfn "$hub/systemd/clank-gc.timer" "$HOME/.config/systemd/user/clank-gc.timer"
+  systemctl --user daemon-reload
+  systemctl --user enable --now clank-gc.timer
+fi
 "$hub/bin/clank" doctor

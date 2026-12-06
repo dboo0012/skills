@@ -7,6 +7,7 @@ Loaded by every Claude Code and Antigravity (`agy`) session on this box. Source 
 - Ubuntu Linux, reached over SSH on Tailscale. No GUI. Long sessions run inside `herdr` or `tmux`.
 - Repos live in `~/github/<repo>`. Feature worktrees are siblings: `~/github/<repo>-<slug>`.
 - Background services are systemd user units (`systemctl --user`), never launchd. Docker is available.
+- Disk: `clank gc --apply` runs daily and after a PR lands. It removes merged, clean, idle worktrees and their branches, and clears package caches over 1 GiB. Run it yourself when a task finishes. Log: `~/.local/state/clank/gc.log`.
 - Node 24 with `pnpm`. Python 3 (use a `venv` per project).
 
 ## Credentials

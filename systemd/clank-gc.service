@@ -1,0 +1,10 @@
+[Unit]
+Description=clank gc: reclaim disk from merged worktrees, package caches, and docker build cache
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/agent-secrets/env
+ExecStart=%h/.local/bin/clank gc --apply --quiet

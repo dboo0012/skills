@@ -6,11 +6,16 @@
   clank new NAME --layer L --category C     scaffold a skill and register it
   clank index                               rewrite the README skill table
   clank list                                print registered skills
+  clank gc [--apply]                        reclaim disk from finished work (dry run by default)
 """
 import argparse
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -328,6 +333,178 @@ def cmd_index(args):
     return 0
 
 
+# ---------------------------------------------------------------- gc
+
+REPOS_ROOT = HOME / "github"
+GC_LOG = HOME / ".local" / "state" / "clank" / "gc.log"
+CACHE_LIMIT = 1 << 30
+STALE_DAYS = 14
+FRESH_DAYS = 3
+CACHES = [
+    ("npm cache", HOME / ".npm" / "_cacache", ["npm", "cache", "clean", "--force"]),
+    ("npx cache", HOME / ".npm" / "_npx", None),
+    ("pnpm metadata cache", HOME / ".cache" / "pnpm", None),
+]
+
+
+def run(cmd, cwd=None):
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+def dir_size(path):
+    if not path.exists():
+        return 0
+    rc, out, _ = run(["du", "-sb", str(path)])
+    return int(out.split()[0]) if rc == 0 and out else 0
+
+
+def human(n):
+    for unit in ("B", "K", "M", "G"):
+        if n < 1024:
+            return f"{n:.0f}{unit}"
+        n /= 1024
+    return f"{n:.1f}T"
+
+
+def busy_dirs():
+    cwds = set()
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            cwds.add(os.readlink(proc / "cwd"))
+        except OSError:
+            pass
+    return cwds
+
+
+def in_use(path, cwds):
+    p = str(path)
+    return any(c == p or c.startswith(p + os.sep) for c in cwds)
+
+
+def worktrees(repo):
+    rc, out, _ = run(["git", "-C", str(repo), "worktree", "list", "--porcelain"])
+    if rc != 0:
+        return []
+    items, cur = [], {}
+    for line in out.splitlines() + [""]:
+        if not line:
+            if cur:
+                items.append(cur)
+            cur = {}
+        elif line.startswith("worktree "):
+            cur["path"] = Path(line[9:])
+        elif line.startswith("HEAD "):
+            cur["head"] = line[5:]
+        elif line.startswith("branch "):
+            cur["branch"] = line[7:].removeprefix("refs/heads/")
+    return items
+
+
+def merged_prs(repo):
+    rc, out, _ = run(["gh", "pr", "list", "--state", "merged", "--limit", "200", "--json", "headRefName,headRefOid,number"], cwd=repo)
+    if rc != 0 or not out:
+        return {}
+    return {(p["headRefName"], p["headRefOid"]): p["number"] for p in json.loads(out)}
+
+
+def gc_worktrees(apply, say):
+    cwds = busy_dirs()
+    for repo in sorted(p for p in REPOS_ROOT.iterdir() if (p / ".git").is_dir()):
+        wts = worktrees(repo)
+        if len(wts) < 2:
+            continue
+        run(["git", "-C", str(repo), "fetch", "--quiet", "--prune", "origin"])
+        rc, base, _ = run(["git", "-C", str(repo), "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+        base = base if rc == 0 else "origin/main"
+        prs = merged_prs(repo)
+        for wt in wts[1:]:
+            path, branch, head = wt["path"], wt.get("branch"), wt.get("head")
+            label = f"{repo.name}: {path}"
+            if not path.exists():
+                continue
+            pr = prs.get((branch, head)) if branch else None
+            ancestor = run(["git", "-C", str(repo), "merge-base", "--is-ancestor", head, base])[0] == 0
+            age = (time.time() - path.stat().st_mtime) / 86400
+            if ancestor and not pr and age < FRESH_DAYS:
+                continue
+            if not (pr or ancestor):
+                if age > STALE_DAYS:
+                    say(f"keep   {label}: unmerged, untouched {age:.0f} days (review it with the worktree-cleanup playbook)")
+                continue
+            dirty = run(["git", "-C", str(path), "status", "--porcelain"])[1]
+            if dirty:
+                say(f"keep   {label}: merged but has uncommitted or untracked work")
+                continue
+            if in_use(path, cwds):
+                say(f"keep   {label}: merged but a process is running inside it")
+                continue
+            size = dir_size(path)
+            why = f"PR #{pr} merged" if pr else f"in {base}"
+            if not apply:
+                say(f"would  remove {label} ({human(size)}, {why}) and branch {branch}")
+                continue
+            rc, _, err = run(["git", "-C", str(repo), "worktree", "remove", str(path)])
+            if rc != 0:
+                say(f"keep   {label}: git refused to remove it: {err}")
+                continue
+            say(f"removed {label} ({human(size)}, {why})")
+            if branch:
+                flag = "-D" if pr else "-d"
+                rc, _, err = run(["git", "-C", str(repo), "branch", flag, branch])
+                say(f"        branch {branch}: " + ("deleted" if rc == 0 else f"kept ({err})"))
+        run(["git", "-C", str(repo), "worktree", "prune"])
+
+
+def gc_caches(apply, say):
+    for name, path, cmd in CACHES:
+        size = dir_size(path)
+        if size < CACHE_LIMIT:
+            continue
+        if not apply:
+            say(f"would  clear {name} {path} ({human(size)})")
+            continue
+        if cmd and shutil.which(cmd[0]):
+            run(cmd)
+        else:
+            shutil.rmtree(path, ignore_errors=True)
+        say(f"cleared {name} ({human(size)})")
+    if shutil.which("pnpm"):
+        if apply:
+            run(["pnpm", "store", "prune"])
+            say("pruned pnpm store (unreferenced packages)")
+        else:
+            say("would  prune pnpm store (unreferenced packages)")
+    if shutil.which("docker") and run(["docker", "info"])[0] == 0:
+        if apply:
+            run(["docker", "image", "prune", "-f"])
+            run(["docker", "builder", "prune", "-f", "--filter", "until=72h"])
+            say("pruned dangling docker images and build cache older than 72h (volumes untouched)")
+        else:
+            say("would  prune dangling docker images and build cache older than 72h (volumes untouched)")
+
+
+def cmd_gc(args):
+    lines = []
+
+    def say(msg):
+        lines.append(msg)
+        if not args.quiet:
+            print(msg)
+
+    before = shutil.disk_usage("/").free
+    say(f"clank gc {'apply' if args.apply else 'dry run'} {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    gc_worktrees(args.apply, say)
+    gc_caches(args.apply, say)
+    freed = shutil.disk_usage("/").free - before
+    say(f"free: {human(shutil.disk_usage('/').free)}" + (f" ({human(max(freed, 0))} reclaimed)" if args.apply else ""))
+    if args.apply:
+        GC_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with GC_LOG.open("a") as f:
+            f.write("\n".join(lines) + "\n\n")
+    return 0
+
+
 def cmd_list(args):
     reg = load_registry()
     for n, e in sorted(reg["skills"].items()):
@@ -343,6 +520,7 @@ def main():
     p = sub.add_parser("new"); p.add_argument("name"); p.add_argument("--layer", default="workflow"); p.add_argument("--category", required=True); p.set_defaults(fn=cmd_new)
     p = sub.add_parser("index"); p.set_defaults(fn=cmd_index)
     p = sub.add_parser("list"); p.set_defaults(fn=cmd_list)
+    p = sub.add_parser("gc"); p.add_argument("--apply", action="store_true"); p.add_argument("--quiet", action="store_true"); p.set_defaults(fn=cmd_gc)
     args = ap.parse_args()
     sys.exit(args.fn(args))
 
