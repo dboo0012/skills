@@ -7,4 +7,4 @@ This repo is the skills hub every agent on the operator's machines loads from. I
 - Before every commit: `bin/clank index && bin/clank doctor`. Doctor must pass.
 - Write tool-neutral skills. Name the action, and map it in `skills/clank/references/runtimes.md`. Never name a model.
 - Never add project-specific skills, feature maps, credentials, or private project details here.
-- Deliver like any repo: `dboon/<kebab-words>` worktree, PR, squash-merge.
+- **This repo ships to main.** No branch, no PR: run `bin/clank index && bin/clank doctor`, commit on `main`, and push `main`. Pull first (`git pull --ff-only`), never force-push.

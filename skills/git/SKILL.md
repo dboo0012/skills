@@ -18,7 +18,8 @@ asks.
   commit unless the user explicitly asks. Inside one, the
   playbook's steps are the ask, on the task's
   `dboon/<kebab-words>` branch only.
-- Never commit on main and never push main.
+- Never commit on main and never push main,
+  unless the repo's `AGENTS.md` says it ships to main.
 - Never use `git stash`. Not even if the user asks.
 - Never switch the branch of a worktree you did not
   create unless the user explicitly asks.

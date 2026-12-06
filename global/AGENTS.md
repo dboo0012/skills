@@ -17,7 +17,7 @@ Loaded by every Claude Code and Antigravity (`agy`) session on this box. Source 
 ## GitHub
 
 - GitHub only, through `gh`.
-- Branches are `dboon/<kebab-words>`, one per worktree. Never commit on or push `main`.
+- Branches are `dboon/<kebab-words>`, one per worktree. Never commit on or push `main`, unless the repo's `AGENTS.md` says it ships to main (the skills hub does).
 - PRs land by squash-merge, only on the operator's word.
 
 ## Cloudflare
