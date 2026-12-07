@@ -20,3 +20,9 @@ source  = "github:ayghri/i-have-adhd"
 path    = "skills/i-have-adhd/SKILL.md"
 version = "v0.1.0"
 license = "MIT"
+
+[vendor.frontend-design]
+source  = "github:anthropics/skills"
+path    = "skills/frontend-design"
+commit  = "41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f"
+license = "Apache-2.0"

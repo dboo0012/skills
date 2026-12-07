@@ -321,3 +321,7 @@ category = "git"
 [skills.worktree-promote]
 layer = "workflow"
 category = "git"
+
+[skills.frontend-design]
+layer = "workflow"
+category = "craft"
