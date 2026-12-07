@@ -12,7 +12,7 @@ git clone https://github.com/dboo0012/skills ~/github/skills && ~/github/skills/
 
 That links:
 
-- every skill into `~/.claude/skills/<name>` and `~/.agents/skills/<name>` (symlinks)
+- every skill into `~/.claude/skills/<name>`, `~/.agents/skills/<name>`, and `~/.gemini/config/skills/<name>` (symlinks)
 - `global/AGENTS.md` into `~/.claude/CLAUDE.md` and `~/.gemini/AGENTS.md`
 - `bin/clank` onto your PATH as `clank`, and `skills-sync` as a shortcut for `clank link`
 

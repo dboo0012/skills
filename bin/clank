@@ -28,7 +28,8 @@ HOME = Path.home()
 
 RUNTIME_SKILL_DIRS = {
     "claude": HOME / ".claude" / "skills",
-    "agy": HOME / ".agents" / "skills",
+    "agents": HOME / ".agents" / "skills",
+    "agy": HOME / ".gemini" / "config" / "skills",
 }
 GLOBAL_INSTRUCTION_LINKS = [
     HOME / ".claude" / "CLAUDE.md",
@@ -111,7 +112,7 @@ def cmd_link(args):
     reg = load_registry()
     profile = args.profile or reg["meta"]["default_profile"]
     names = selected(reg, profile)
-    agents_dir = RUNTIME_SKILL_DIRS["agy"]
+    agents_dir = RUNTIME_SKILL_DIRS["agents"]
     if agents_dir.is_symlink():
         print(f"{agents_dir}: replacing whole-folder link with per-skill links")
         if not args.dry_run:
