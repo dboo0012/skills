@@ -26,3 +26,9 @@ source  = "github:anthropics/skills"
 path    = "skills/frontend-design"
 commit  = "41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f"
 license = "Apache-2.0"
+
+[vendor.gemini-frontend-design]
+source  = "github:google-gemini/demolab"
+path    = "skills/gemini-frontend-design/SKILL.md"
+commit  = "dbb8bb45b23a2bd19c61223559b1e2ba84c18089"
+license = "Apache-2.0"

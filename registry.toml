@@ -325,3 +325,7 @@ category = "git"
 [skills.frontend-design]
 layer = "workflow"
 category = "craft"
+
+[skills.gemini-frontend-design]
+layer = "workflow"
+category = "craft"
