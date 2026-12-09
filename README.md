@@ -109,6 +109,7 @@ clank gc                                # preview disk cleanup; --apply runs it 
 
 | skill | use it when |
 | --- | --- |
+| [`agent-browser`](./skills/agent-browser/SKILL.md) | Core agent-browser usage guide. Read this before running any agent-browser commands. Covers the snapshot-and-ref workflow, navigating pag... |
 | [`architect`](./skills/architect/SKILL.md) | Sketch types, signatures, and module structure before code, then stay in the loop while implementation fills in. Use for /architect, 'arc... |
 | [`arena`](./skills/arena/SKILL.md) | Spawn N parallel candidates at the same task, pick a base, graft the strongest parts of the losers into it. Use for /arena, 'arena this',... |
 | [`benchmark-checklist`](./skills/benchmark-checklist/SKILL.md) | Vet a perf measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before you report or ac... |

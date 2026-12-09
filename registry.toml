@@ -329,3 +329,7 @@ category = "craft"
 [skills.gemini-frontend-design]
 layer = "workflow"
 category = "craft"
+
+[skills.agent-browser]
+layer = "workflow"
+category = "craft"

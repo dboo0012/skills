@@ -32,3 +32,9 @@ source  = "github:google-gemini/demolab"
 path    = "skills/gemini-frontend-design/SKILL.md"
 commit  = "dbb8bb45b23a2bd19c61223559b1e2ba84c18089"
 license = "Apache-2.0"
+
+[vendor.agent-browser]
+source  = "github:vercel-labs/agent-browser"
+version = "0.45.0"
+license = "Apache-2.0"
+adapted = "extracted via `agent-browser skills get core`, renamed from core to agent-browser"
